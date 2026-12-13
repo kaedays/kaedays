@@ -12,7 +12,7 @@ root.innerHTML = `
       max-width: 600px;
       margin: 40px auto;
       padding: 24px;
-      color: #61405F;
+      color: #483d8b;
       font-family: "Yu Gothic", "游ゴシック", sans-serif;
     }
     #app input, #app textarea, #app button {
@@ -29,7 +29,7 @@ root.innerHTML = `
       resize: vertical;
     }
     #app button {
-      background: #61405F;
+      background: #c71585;
       color: white;
       cursor: pointer;
     }
@@ -48,7 +48,7 @@ root.innerHTML = `
   min-height: auto;
   width: auto;
   background: transparent;
-  color: #9a8998;
+  color: #dcdcdc;
   border: none;
   box-shadow: none;
 }
@@ -56,7 +56,7 @@ root.innerHTML = `
 #app button.secondary:hover,
 #app button.delete:hover {
   background: transparent;
-  color: #61405F;
+  color: #483d8b;
 }
     #app .message {
       min-height: 1.5em;
@@ -69,7 +69,7 @@ root.innerHTML = `
     }
     #app .entry-date {
       font-size: 13px;
-      color: #88758a;
+      color: #483d8b;
     }
     #app .entry-body {
       white-space: pre-wrap;
@@ -93,7 +93,7 @@ root.innerHTML = `
     #app .calendar {
       margin: 32px 0;
       padding: 20px;
-      background: #F1EBE4;
+      background: #ffffe0;
       border-radius: 12px;
     }
 
@@ -110,7 +110,7 @@ root.innerHTML = `
       padding: 6px 12px;
       margin: 0;
       background: transparent;
-      color: #61405F;
+      color: #483d8b;
       border: none;
     }
 
