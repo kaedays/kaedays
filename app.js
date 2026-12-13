@@ -47,6 +47,16 @@ root.innerHTML = `
   border-radius: 6px;
   min-height: auto;
   width: auto;
+  background: transparent;
+  color: #9a8998;
+  border: none;
+  box-shadow: none;
+}
+
+#app button.secondary:hover,
+#app button.delete:hover {
+  background: transparent;
+  color: #61405F;
 }
     #app .message {
       min-height: 1.5em;
