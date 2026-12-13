@@ -89,7 +89,76 @@ root.innerHTML = `
       max-height: 200px;
       border-radius: 8px;
     }
-  </style>
+      /* カレンダー */
+    #app .calendar {
+      margin: 32px 0;
+      padding: 20px;
+      background: #F1EBE4;
+      border-radius: 12px;
+    }
+
+    #app .calendar-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    #app .calendar-header button {
+      width: auto;
+      padding: 6px 12px;
+      margin: 0;
+      background: transparent;
+      color: #61405F;
+      border: none;
+    }
+
+    #app .calendar-title {
+      font-size: 17px;
+      font-weight: bold;
+    }
+
+    #app .calendar-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+      text-align: center;
+    }
+
+    #app .calendar-weekday {
+      font-size: 12px;
+      padding: 8px 0;
+      color: #88758a;
+    }
+
+    #app .calendar-day {
+      min-width: 0;
+      padding: 8px 0;
+      margin: 0;
+      background: transparent;
+      color: #61405F;
+      border: none;
+      font-size: 13px;
+    }
+
+    #app .calendar-day.has-entry::after {
+      content: '';
+      display: block;
+      width: 4px;
+      height: 4px;
+      margin: 3px auto 0;
+      border-radius: 50%;
+      background: #9B7899;
+    }
+
+    #app .calendar-day:disabled {
+      visibility: hidden;
+    }
+
+    #app .calendar-day:hover {
+      background: #E5D9E5;
+    }</style>
 
   <div id="auth-area">
     <h2>ログイン</h2>
@@ -134,6 +203,16 @@ root.innerHTML = `
 
     <p id="diary-message" class="message" aria-live="polite"></p>
 
+        <h2>カレンダー</h2>
+    <div class="calendar">
+      <div class="calendar-header">
+        <button id="calendar-prev" type="button">‹</button>
+        <span id="calendar-title" class="calendar-title"></span>
+        <button id="calendar-next" type="button">›</button>
+      </div>
+      <div id="calendar-grid" class="calendar-grid"></div>
+    </div>
+
     <h2>日記一覧</h2>
     <div id="entry-list">日記を読み込んでいます...</div>
   </div>
@@ -147,7 +226,13 @@ const message = document.querySelector('#message')
 const diaryMessage = document.querySelector('#diary-message')
 const diaryForm = document.querySelector('#diary-form')
 const entryList = document.querySelector('#entry-list')
+const calendarTitle = document.querySelector('#calendar-title')
+const calendarGrid = document.querySelector('#calendar-grid')
+const calendarPrev = document.querySelector('#calendar-prev')
+const calendarNext = document.querySelector('#calendar-next')
 
+let calendarDate = new Date()
+let calendarEntries = []
 let currentUser = null
 let editingId = null
 let editingPhotoPath = null
@@ -221,7 +306,83 @@ async function getPhotoUrl(path) {
 
   return data.signedUrl
 }
+// カレンダーを表示
+function renderCalendar() {
+  const year = calendarDate.getFullYear()
+  const month = calendarDate.getMonth()
 
+  calendarTitle.textContent = `${year}年${month + 1}月`
+  calendarGrid.replaceChildren()
+
+  const weekdays = ['日', '月', '火', '水', '木', '金', '土']
+
+  weekdays.forEach(day => {
+    const label = document.createElement('div')
+    label.className = 'calendar-weekday'
+    label.textContent = day
+    calendarGrid.appendChild(label)
+  })
+
+  const firstDay = new Date(year, month, 1).getDay()
+  const lastDate = new Date(year, month + 1, 0).getDate()
+
+  for (let i = 0; i < firstDay; i++) {
+    const blank = document.createElement('div')
+    calendarGrid.appendChild(blank)
+  }
+
+  for (let day = 1; day <= lastDate; day++) {
+    const dateString =
+      `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'calendar-day'
+    button.textContent = day
+
+    const hasEntry = calendarEntries.some(
+      entry => entry.entry_date === dateString
+    )
+
+    if (hasEntry) {
+      button.classList.add('has-entry')
+    }
+
+    button.addEventListener('click', () => {
+      const target = entryList.querySelector(
+        `[data-entry-date="${dateString}"]`
+      )
+
+      if (target) {
+        target.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center'
+        })
+      }
+    })
+
+    calendarGrid.appendChild(button)
+  }
+}
+
+// 前月・翌月に移動
+calendarPrev.addEventListener('click', () => {
+  calendarDate = new Date(
+    calendarDate.getFullYear(),
+    calendarDate.getMonth() - 1,
+    1
+  )
+  renderCalendar()
+})
+
+calendarNext.addEventListener('click', () => {
+  calendarDate = new Date(
+    calendarDate.getFullYear(),
+    calendarDate.getMonth() + 1,
+    1
+  )
+  renderCalendar()
+})
 // 日記一覧を読み込む
 async function loadEntries() {
   entryList.textContent = '日記を読み込んでいます...'
@@ -233,11 +394,14 @@ async function loadEntries() {
     .order('entry_date', { ascending: false })
     .order('created_at', { ascending: false })
 
-  if (error) {
+    if (error) {
     entryList.textContent =
       '日記を読み込めませんでした：' + error.message
     return
   }
+
+  calendarEntries = data || []
+  renderCalendar()
 
   entryList.replaceChildren()
 
@@ -250,6 +414,7 @@ async function loadEntries() {
   for (const entry of data) {
     const article = document.createElement('article')
     article.className = 'entry'
+    article.dataset.entryDate = entry.entry_date
 
     const date = document.createElement('p')
     date.className = 'entry-date'
