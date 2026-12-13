@@ -39,7 +39,15 @@ root.innerHTML = `
     }
     #app button.delete {
       background: #9b5555;
-    }
+    }/* 日記一覧の編集・削除ボタン */
+#app button.secondary,
+#app button.delete {
+  padding: 5px 10px;
+  font-size: 12px;
+  border-radius: 6px;
+  min-height: auto;
+  width: auto;
+}
     #app .message {
       min-height: 1.5em;
       line-height: 1.6;
