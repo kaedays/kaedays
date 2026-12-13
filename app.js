@@ -149,7 +149,7 @@ root.innerHTML = `
       height: 4px;
       margin: 3px auto 0;
       border-radius: 50%;
-      background: #9B7899;
+      background: #c71585;
     }
 
     #app .calendar-day:disabled {
