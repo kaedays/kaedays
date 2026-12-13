@@ -689,6 +689,3 @@ document.querySelector('#cancel-edit').addEventListener('click', () => {
 supabase.auth.onAuthStateChange((_event, session) => {
   void updateScreen(session)
 })
-
-const { data: { session } } = await supabase.auth.getSession()
-await updateScreen(session)
