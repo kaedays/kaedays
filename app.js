@@ -1,6 +1,8 @@
 
 import { supabase } from './supabase.js'
 
+const BUCKET = 'diary-photos'
+
 const root = document.createElement('section')
 root.id = 'app'
 
@@ -56,6 +58,19 @@ root.innerHTML = `
       line-height: 1.8;
       overflow-wrap: anywhere;
     }
+    #app .diary-photo {
+      display: block;
+      width: 100%;
+      max-height: 420px;
+      object-fit: contain;
+      border-radius: 8px;
+      margin: 12px 0;
+    }
+    #app .current-photo {
+      max-width: 100%;
+      max-height: 200px;
+      border-radius: 8px;
+    }
   </style>
 
   <div id="auth-area">
@@ -85,6 +100,16 @@ root.innerHTML = `
       <label for="entry-body">本文</label>
       <textarea id="entry-body" placeholder="今日のことを書いてみましょう。" required></textarea>
 
+      <label for="entry-photo">写真</label>
+      <input id="entry-photo" type="file" accept="image/*">
+      <p>写真を追加・変更する場合は、ここから選んでください。</p>
+
+      <div id="current-photo"></div>
+      <label id="remove-photo-label" hidden>
+        <input id="remove-photo" type="checkbox" style="width:auto;">
+        この写真を日記から外す
+      </label>
+
       <button id="save-button" type="submit">日記を保存する</button>
       <button id="cancel-edit" class="secondary" type="button" hidden>編集をキャンセル</button>
     </form>
@@ -107,6 +132,7 @@ const entryList = document.querySelector('#entry-list')
 
 let currentUser = null
 let editingId = null
+let editingPhotoPath = null
 
 function showMessage(text) {
   message.textContent = text
@@ -126,36 +152,84 @@ function todayString() {
 
 function resetDiaryForm() {
   editingId = null
+  editingPhotoPath = null
   diaryForm.reset()
   document.querySelector('#entry-date').value = todayString()
   document.querySelector('#save-button').textContent = '日記を保存する'
   document.querySelector('#cancel-edit').hidden = true
+  document.querySelector('#current-photo').replaceChildren()
+  document.querySelector('#remove-photo-label').hidden = true
   showDiaryMessage('')
 }
 
+// 写真をアップロード
+async function uploadPhoto(file) {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('画像ファイルを選択してください。')
+  }
+
+  const extension =
+    (file.name.split('.').pop() || 'jpg')
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '') || 'jpg'
+
+  const path =
+    `${currentUser.id}/${crypto.randomUUID()}.${extension}`
+
+  const { error } = await supabase.storage
+    .from(BUCKET)
+    .upload(path, file, {
+      cacheControl: '3600',
+      upsert: false
+    })
+
+  if (error) throw error
+
+  return path
+}
+
+// Private写真の閲覧用URLを発行
+async function getPhotoUrl(path) {
+  if (!path) return null
+
+  const { data, error } = await supabase.storage
+    .from(BUCKET)
+    .createSignedUrl(path, 3600)
+
+  if (error) {
+    console.error('写真URLの取得エラー:', error.message)
+    return null
+  }
+
+  return data.signedUrl
+}
+
+// 日記一覧を読み込む
 async function loadEntries() {
   entryList.textContent = '日記を読み込んでいます...'
 
   const { data, error } = await supabase
     .from('diary_entries')
-    .select('id, entry_date, title, body')
+    .select('id, entry_date, title, body, photo_path')
     .eq('user_id', currentUser.id)
     .order('entry_date', { ascending: false })
     .order('created_at', { ascending: false })
 
   if (error) {
-    entryList.textContent = '日記を読み込めませんでした：' + error.message
+    entryList.textContent =
+      '日記を読み込めませんでした：' + error.message
     return
   }
 
   entryList.replaceChildren()
 
   if (!data || data.length === 0) {
-    entryList.textContent = 'まだ日記がありません。最初の日記を書いてみましょう。'
+    entryList.textContent =
+      'まだ日記がありません。最初の日記を書いてみましょう。'
     return
   }
 
-  data.forEach((entry) => {
+  for (const entry of data) {
     const article = document.createElement('article')
     article.className = 'entry'
 
@@ -170,16 +244,54 @@ async function loadEntries() {
     body.className = 'entry-body'
     body.textContent = entry.body
 
+    article.append(date, title, body)
+
+    if (entry.photo_path) {
+      const photoUrl = await getPhotoUrl(entry.photo_path)
+
+      if (photoUrl) {
+        const img = document.createElement('img')
+        img.className = 'diary-photo'
+        img.src = photoUrl
+        img.alt = entry.title
+        article.appendChild(img)
+      }
+    }
+
     const editButton = document.createElement('button')
     editButton.className = 'secondary'
     editButton.textContent = '編集'
-    editButton.addEventListener('click', () => {
+
+    editButton.addEventListener('click', async () => {
       editingId = entry.id
+      editingPhotoPath = entry.photo_path
+
       document.querySelector('#entry-date').value = entry.entry_date
       document.querySelector('#entry-title').value = entry.title
       document.querySelector('#entry-body').value = entry.body
       document.querySelector('#save-button').textContent = '変更を保存する'
       document.querySelector('#cancel-edit').hidden = false
+
+      const currentPhoto = document.querySelector('#current-photo')
+      const removeLabel = document.querySelector('#remove-photo-label')
+      currentPhoto.replaceChildren()
+
+      if (entry.photo_path) {
+        const url = await getPhotoUrl(entry.photo_path)
+
+        if (url) {
+          const img = document.createElement('img')
+          img.src = url
+          img.alt = '現在の日記の写真'
+          img.className = 'current-photo'
+          currentPhoto.appendChild(img)
+        }
+
+        removeLabel.hidden = false
+      } else {
+        removeLabel.hidden = true
+      }
+
       showDiaryMessage('日記を編集中です。')
       diaryForm.scrollIntoView({ behavior: 'smooth' })
     })
@@ -187,6 +299,7 @@ async function loadEntries() {
     const deleteButton = document.createElement('button')
     deleteButton.className = 'delete'
     deleteButton.textContent = '削除'
+
     deleteButton.addEventListener('click', async () => {
       if (!confirm('この日記を削除しますか？')) return
 
@@ -201,16 +314,30 @@ async function loadEntries() {
         return
       }
 
-      showDiaryMessage('日記を削除しました。')
+      if (entry.photo_path) {
+        const { error: photoError } = await supabase.storage
+          .from(BUCKET)
+          .remove([entry.photo_path])
+
+        if (photoError) {
+          showDiaryMessage('日記は削除しましたが、写真の削除に失敗しました。')
+        } else {
+          showDiaryMessage('日記と写真を削除しました。')
+        }
+      } else {
+        showDiaryMessage('日記を削除しました。')
+      }
+
       if (editingId === entry.id) resetDiaryForm()
       await loadEntries()
     })
 
-    article.append(date, title, body, editButton, deleteButton)
+    article.append(editButton, deleteButton)
     entryList.appendChild(article)
-  })
+  }
 }
 
+// ログイン後の画面
 async function updateScreen(session) {
   currentUser = session?.user ?? null
 
@@ -271,7 +398,7 @@ document.querySelector('#signup-button').addEventListener('click', async () => {
   if (error) {
     showMessage('登録できませんでした：' + error.message)
   } else {
-    showMessage('確認メールを送信しました。メール内のリンクを開いて登録を完了してください。')
+    showMessage('確認メールを送信しました。')
   }
 })
 
@@ -287,6 +414,9 @@ diaryForm.addEventListener('submit', async (event) => {
 
   if (!currentUser) return
 
+  const file = document.querySelector('#entry-photo').files[0]
+  const removePhoto = document.querySelector('#remove-photo').checked
+
   const entry = {
     user_id: currentUser.id,
     entry_date: document.querySelector('#entry-date').value,
@@ -301,32 +431,71 @@ diaryForm.addEventListener('submit', async (event) => {
 
   showDiaryMessage('保存しています...')
 
-  let result
+  let newPhotoPath = null
+  let photoPath = editingPhotoPath
 
-  if (editingId) {
-    result = await supabase
-      .from('diary_entries')
-      .update({
-        entry_date: entry.entry_date,
-        title: entry.title,
-        body: entry.body
-      })
-      .eq('id', editingId)
-      .eq('user_id', currentUser.id)
-  } else {
-    result = await supabase
-      .from('diary_entries')
-      .insert(entry)
+  try {
+    if (file) {
+      newPhotoPath = await uploadPhoto(file)
+      photoPath = newPhotoPath
+    } else if (removePhoto) {
+      photoPath = null
+    }
+
+    let result
+
+    if (editingId) {
+      result = await supabase
+        .from('diary_entries')
+        .update({
+          entry_date: entry.entry_date,
+          title: entry.title,
+          body: entry.body,
+          photo_path: photoPath
+        })
+        .eq('id', editingId)
+        .eq('user_id', currentUser.id)
+    } else {
+      result = await supabase
+        .from('diary_entries')
+        .insert({
+          ...entry,
+          photo_path: photoPath
+        })
+    }
+
+    if (result.error) {
+      if (newPhotoPath) {
+        await supabase.storage.from(BUCKET).remove([newPhotoPath])
+      }
+      showDiaryMessage('保存できませんでした：' + result.error.message)
+      return
+    }
+
+    if (
+      editingId &&
+      editingPhotoPath &&
+      editingPhotoPath !== photoPath
+    ) {
+      const { error: oldPhotoError } = await supabase.storage
+        .from(BUCKET)
+        .remove([editingPhotoPath])
+
+      if (oldPhotoError) {
+        showDiaryMessage('日記は更新しましたが、古い写真の削除に失敗しました。')
+      }
+    }
+
+    showDiaryMessage(editingId ? '日記を更新しました！' : '日記を投稿しました！')
+    resetDiaryForm()
+    await loadEntries()
+
+  } catch (error) {
+    if (newPhotoPath) {
+      await supabase.storage.from(BUCKET).remove([newPhotoPath])
+    }
+    showDiaryMessage('写真を保存できませんでした：' + error.message)
   }
-
-  if (result.error) {
-    showDiaryMessage('保存できませんでした：' + result.error.message)
-    return
-  }
-
-  showDiaryMessage(editingId ? '日記を更新しました！' : '日記を投稿しました！')
-  resetDiaryForm()
-  await loadEntries()
 })
 
 // 編集キャンセル
