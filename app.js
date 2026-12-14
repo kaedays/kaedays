@@ -48,7 +48,7 @@ root.innerHTML = `
   min-height: auto;
   width: auto;
   background: transparent;
-  color: #dcdcdc;
+  color: #c71585;
   border: none;
   box-shadow: none;
 }
